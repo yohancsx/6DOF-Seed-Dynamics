@@ -75,6 +75,9 @@ function animateModeTrajectory(t, x, opts)
 %     .topPanel     'auto' (CoM-in-body when seedParams is given, else ground
 %                   track) | 'body' | 'groundTrack'. The ground track is the
 %                   useful one for a fixed nut                  (default 'auto')
+%     .refPath      Mx3 reference path in SIMULATION world coordinates [X Y Z]
+%                   (Y up), e.g. a measured drop aligned at release: drawn as grey
+%                   dots in the 3D panel and the ground track      (default [])
 %
 % OUTPUT
 %   none -- shows the figure and, if .videoFile is set, writes a video.
@@ -104,6 +107,7 @@ opts = setDefault(opts, 'shapeOpts',     struct());  % forwarded to visualizeSee
 opts = setDefault(opts, 'velOpts',       struct());  % forwarded to visualizeSeedLocalVels
 opts = setDefault(opts, 'blind',         false); % true -> no mode colours/labels anywhere
 opts = setDefault(opts, 'topPanel',      'auto');% 'auto' | 'body' | 'groundTrack'
+opts = setDefault(opts, 'refPath',       []);    % Mx3 world [X Y Z]: a measured path
 
 % The body-frame CoM panel and the zoomed seed follow-cam both need the seed
 % geometry, so both appear only when seedParams is supplied.
@@ -244,6 +248,11 @@ for jj = 1:numel(present)
     hLeg(jj) = plot3(ax1, nan, nan, nan, '-', 'Color', modeCol(present(jj), :), ...
                      'LineWidth', 3, 'DisplayName', modeList{present(jj)});
 end
+if ~isempty(opts.refPath)                  % a measured path, for comparison
+    hRef = plot3(ax1, opts.refPath(:,1), opts.refPath(:,3), opts.refPath(:,2), '.', ...
+                 'Color', [0.55 0.55 0.55], 'MarkerSize', 5, 'DisplayName', 'measured drop');
+    hLeg = [hLeg, hRef];
+end
 markEvents3(ax1, opts, t, P3);
 hGrow3 = plot3(ax1, nan, nan, nan, '-', 'Color', [0.2 0.2 0.2], ...
                'LineWidth', opts.lineWidth, 'HandleVisibility', 'off'); % trailOnly path
@@ -251,7 +260,11 @@ hDot3 = scatter3(ax1, nan, nan, nan, opts.dotSize, [0.5 0.5 0.5], 'filled', ...
                  'MarkerEdgeColor', 'k', 'LineWidth', 1, 'HandleVisibility', 'off');
 xlabel(ax1, 'World X (m)');  ylabel(ax1, 'World Z (m)');  zlabel(ax1, 'World Y (m) -- up');
 view(ax1, opts.view);
-setBounds3(ax1, P3);
+if isempty(opts.refPath)
+    setBounds3(ax1, P3);
+else
+    setBounds3(ax1, [P3, opts.refPath(:, [1 3 2]).']);
+end
 if opts.blind
     title(ax1, '3D trajectory');
 else
@@ -280,6 +293,9 @@ if showBodyPanel
 else
     if ~opts.trailOnly
         drawColoredPath2(ax2, Ptop, idx, modeCol, 1.5, '--');   % dashed ground track
+    end
+    if ~isempty(opts.refPath)
+        plot(ax2, opts.refPath(:,1), opts.refPath(:,3), '.', 'Color', [0.55 0.55 0.55], 'MarkerSize', 5);
     end
     markEvents2(ax2, opts, t, Ptop);
     hGrow2 = plot(ax2, nan, nan, '--', 'Color', [0.3 0.3 0.3], 'LineWidth', 1.5);

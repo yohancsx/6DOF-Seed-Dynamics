@@ -42,7 +42,8 @@
 %   G. REAL SEEDS       -- the 29 CT-fitted seeds (loadRealSeeds: fitted plates +
 %                          fitted mass, CoM and inertia), each released from 10 m,
 %                          flat and at 135 deg about the span, no spin, and compared
-%                          with its TRACKED drop (loadTrackedSeeds, 60 fps) through
+%                          with its measured drop (loadSeedKinematics: flat <-> the
+%                          yaw drop, 135 deg <-> the pitch drop; 59.94 fps) through
 %                          one position-only metric function (computePathMetrics):
 %                          descent speed, glide angle, helix radius/period, path
 %                          class. runRealSeedSet3D does the work; outputs in
@@ -180,18 +181,24 @@ cfg.gridMax   = 1.5;                           % nut offset range, in chord/span
 cfg.paperNX   = 13;   cfg.paperNY = 8;         % paper-window grid resolution
 
 % --- Real seeds (stage G) ---------------------------------------------------
-cfg.realSeedFile    = P.seedMassModel;   % CT-fitted plates + mass model per seed
-cfg.trackFile       = P.seedTracks;      % tracked drops (lab frame, z up, metres)
-cfg.trackFps        = 60;                % camera frame rate
+cfg.realSeedFile    = P.seedMassShape;   % CT-fitted plates + mass/CoM/inertia per seed
+cfg.trackFile       = P.seedKinematics;  % measured pitch and yaw drops (stereo + high speed)
+cfg.trackFps        = 59.94;             % camera frame rate (each drop carries its own)
 cfg.realSeeds       = [];                % [] = all; the quick profile uses a subset
 cfg.realCalibration = 'both';            % 'both' (nut + wing scaled to measured mass);
                                          % run 'nutOnly' as a SEPARATE labelled run
 cfg.realSubStrips   = 1;                 % strips per plate (1 is converged to 0.25%)
 cfg.realReleasesDeg = [0 135];           % release attitude about the span (deg)
+cfg.realReleaseDrop = [2 1];             % ...compared with: 0 deg -> yaw drop (2), 135 deg -> pitch drop (1)
+cfg.realReleaseOmega = [0 2];            % initial pitch rate about the span per release (rad/s);
+                                         % the pitch drop's real value is unknown
+cfg.realAddNoise    = true;              % add each drop's own 1-sigma to the model's samples
 cfg.realDropHeight  = 10;                % release height (m)
 cfg.realTimeCap     = 60;                % s; a drop that has not landed by then stops
 cfg.realWindowStart = 1.5;               % m fallen before the comparison window
-cfg.realSeedVideos  = false;
+cfg.realSeedVideos  = false;             % true = animate EVERY seed (slow)
+cfg.realVideoSeeds  = [10 9 5 24];      % animated at both releases with the measured drop
+                                         % overlaid (+ a release-check figure); full profile only
 
 %% 2. Apply the switch overrides and the profile, build the run folder
 fn = fieldnames(sw);
@@ -209,6 +216,7 @@ switch lower(cfg.profile)
         cfg.gridN       = 8;
         cfg.paperNX     = 7;    cfg.paperNY = 4;
         cfg.realSeeds   = [10 18 9 20 5 24];   % 2 helix, 2 near-straight, 2 gliders
+        cfg.realVideoSeeds = [];
     otherwise
         error('runSeedTestSuite3D:profile', 'cfg.profile must be ''full'' or ''quick''.');
 end
@@ -773,7 +781,9 @@ if ~isempty(gridTrack) || ~isempty(paperTrack) || ~isempty(realTrack) || cfg.run
         row.paper_nonPhysical = NaN;  row.paper_tiltMedian = NaN;  row.paper_flatRevolverFrac = NaN;
     end
     realFields = {'real_VdLogErr', 'real_VdBias', 'real_VdRank', 'real_glideErr', ...
-                  'real_classAgree', 'real_nonPhysical', 'real_releaseLabelChange', 'real_nCompared'};
+                  'real_classAgree', 'real_nonPhysical', 'real_releaseLabelChange', 'real_nCompared', ...
+                  'real_pitchRatio', 'real_spiralSignAgree', 'real_yawSignAgree', 'real_yawRatio', ...
+                  'real_tumbleFracErr', 'real_kinAgree'};
     for k = 1:numel(realFields)
         if isempty(realTrack); row.(realFields{k}) = NaN; else; row.(realFields{k}) = realTrack.(realFields{k}); end
     end

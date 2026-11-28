@@ -7,6 +7,68 @@ given in §6.
 **Nothing here is decided until the user says so.** §5 lists the open decisions, each
 with a recommended default. Confirm them with the user before writing code.
 
+> **UPDATE 2026-11-12 (latest): integration steps 5–6 DONE.**
+> - **`helpers/classifyKinematicMode`** gives one label rule for real and simulated drops,
+>   from the measured quantities. Parts: flip, spin, orbit, path.
+>   - Yaw drops: tumble share = tumble fraction.
+>   - Pitch drops: tumble if a pitch rate exists from ≥ 25% of the frames (the summary's
+>     own "ok" threshold), partial if from fewer.
+> - **Stage G outputs:** `real_seeds_rates.png`, `real_seeds_descent.png`,
+>   `real_seeds_labels.png` (real vs sim per drop), `real_seeds_release_check.png`, and
+>   `videos/`. The video seeds are `cfg.realVideoSeeds`, with the measured drop overlaid
+>   through the new `refPath` option of `animateModeTrajectory` / `animateCaseVideo`.
+> - **Tracking:** `real_kinAgree`.
+
+> **UPDATE 2026-11-12 (later): integration steps 3–4 DONE.**
+> - **`helpers/computeDropMetrics`** ports the drops' trajectory definitions
+>   (`alignToGravity` / `collateKinematics`: windows at prctile 25–75 and ≥ 75 of the
+>   accepted times, local quadratic velocity ±7 frames). On the raw drops it equals the
+>   stored values to 0 error (`testSeedKinematicsLoader` K3).
+>   - On the model: the CoM is sampled at the drop's own accepted frames, with the drop's
+>     1σ added.
+> - **`helpers/computeRateMetrics`** emulates the high-speed camera
+>   (`plotHighSpeedSummary` / `trackSeed` rules):
+>   - pitch = dominant frequency of the visible-area signal |n·up| in 0.2 s windows,
+>     /2 (interior peaks only);
+>   - yaw = turn of the projected span axis, + = counter-clockwise from below;
+>   - tumbling = pitch > 2|yaw|, gaps ≤ 0.2 s filled, widened by half a window;
+>   - pitch = median over tumbling frames, yaw = median over non-tumbling frames,
+>     spiral = median yaw over all frames.
+> - **`runRealSeedSet3D`** now reports, per seed × drop:
+>   - end and middle descent, drift, horizontal speed and glide (both sides measured
+>     identically);
+>   - pitch, yaw, spiral and tumble fraction;
+>   - path shape (helix, class).
+>   - The pitch drop starts with `cfg.realReleaseOmega(2) = 2` rad/s about the span.
+>   - The tracking history gains `real_pitchRatio`, `real_spiralSignAgree`,
+>     `real_yawSignAgree`, `real_yawRatio` and `real_tumbleFracErr`.
+> - **Not yet:** the kinematic classifier (step 5), the stage G figures and videos
+>   (step 6), and adding the drops' noise to the path-shape metrics (only the drop metrics
+>   get it).
+
+> **UPDATE 2026-11-12: NEW DATA FILES; the 2026-11-10/11 files are gone.** The boxes below
+> describe the older files and are kept as history.
+> - **Seeds:** `collatedMassAndShapeData.mat` (`P.seedMassShape`). It has the same CT mass
+>   model, reorganised:
+>   - `X.plates` holds 12 plates + the nut in frame B (x span, y chord, z normal, CoM at the
+>     origin);
+>   - `X.mass` holds the headline tensor;
+>   - `X.cfd` holds the CFD-mesh frame (origin also at the CoM);
+>   - `X.bendTwist.handedness`.
+>   `loadRealSeeds` reads it through `realSeedRecord`, and `realSeedToBsp` is unchanged.
+> - **Drops:** `seedKinematics.mat` (`P.seedKinematics`), read by `loadSeedKinematics`. There
+>   are two drops per seed:
+>   - **1 = pitch:** released to tumble. In the model this is 135° about the span, plus a
+>     small pitch rate (not yet added).
+>   - **2 = yaw:** dropped straight down, no spin, no angle. In the model this is flat, from
+>     rest.
+>   Each drop has a stereo trajectory (59.94 fps, z up, t since release, accepted flags,
+>   1σ ~2–4.5 cm) and high-speed rates: pitch and its P25/P75, yaw (signed, + = CCW seen from
+>   below), spiral, and tumble fraction. The file's own end and middle-window numbers are
+>   reproduced exactly by its definitions: middle = accepted t within prctile 25–75,
+>   end = t ≥ prctile 75 (see `loadSeedKinematics`).
+> - `loadTrackedSeeds` and `testTrackedSeedLoader` are archived in `testing/archive/realSeedsV1/`.
+
 > **UPDATE 2026-11-11: the runner and the suite stage are DONE (§6 steps 3–4).**
 > - **Tracked drops:** `seedTrackedDataStruct.mat` (`P.seedTracks`): one tracked point per
 >   frame, 60 fps, lab frame z up in metres, released from 10 m. There is no attitude. The

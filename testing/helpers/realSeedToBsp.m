@@ -1,21 +1,23 @@
 function [bsp, meta] = realSeedToBsp(o, parts, opts)
-% REALSEEDTOBSP  One measured seed (seedMassModel.mat) -> base seed params with an
+% REALSEEDTOBSP  One measured seed (loadRealSeeds builds o and parts from
+%   collatedMassAndShapeData.mat) -> base seed params with an
 %   explicit strip geometry and mass model (bsp.stripGeom), for buildSeedParams.
 %
 % Called by loadRealSeeds for each seed; separate so testRealSeedLoader can feed it
 % a synthetic flat plate and compare with the polyshape builder.
 %
-% THE DATA (CT-fitted, mm / g / g mm^2, MESH axes: x = span, y = chord, z = normal)
+% THE DATA (CT-fitted, mm / g / g mm^2, in the data's frame B: x = span, y = chord,
+% z = normal, origin at the CoM)
 %   o.plates.plates(i)   12 flat trapezoids: frame e1 (span) / e2 (chord) / n
 %                        (normal), right-handed (e2 x n = e1); corners (4x3); length
 %                        (along e1); area; twistDeg, dihedralDeg; thickness.
-%   parts                the part table rows for this seed (TP in the .mat): one row
-%                        per plate (body "plate") and one for the nut (body "nut"),
+%   parts                the part-table rows for this seed (X.plates): one row per
+%                        plate (body "plate") and one for the nut (body "nut"),
 %                        each with mass_g (CALIBRATED), predMass_g (from the
 %                        assumed densities), centroidLumped_*, and the inertia
 %                        I*_lumped_gmm2 about the part's own centroid. Summed with
-%                        parallel-axis terms they reproduce o.calibrated (mass, CoM,
-%                        inertia) exactly.
+%                        parallel-axis terms they reproduce X.mass's tensor exactly,
+%                        about a CoM at the origin.
 %   o.measuredMass, o.calibration (= measured / predicted mass).
 %
 % WHAT GOES WHERE IN THE MODEL
@@ -25,17 +27,17 @@ function [bsp, meta] = realSeedToBsp(o, parts, opts)
 %               (so sum(chord.*dz) is the plate area), frame from the plate.
 %   massParams  the rigid body: total mass, CoM and inertia about the CoM, from the
 %               parts. Constant in time. The strips carry NO mass of their own here.
-%   Both are in BODY axes (x = chord, y = normal, z = span), from the mesh by the
+%   Both are in BODY axes (x = chord, y = normal, z = span), from frame B by the
 %   cyclic permutation P = [0 1 0; 0 0 1; 1 0 0] (a proper rotation):
-%       positions and frame vectors  v_body = P v_mesh
-%       inertia tensors              I_body = P I_mesh P'
-%   The plates and the parts share the mesh origin, so the CoM lands in the same
+%       positions and frame vectors  v_body = P v_B
+%       inertia tensors              I_body = P I_B P'
+%   The plates and the parts share frame B's origin, so the CoM lands in the same
 %   datum as the strip centres -- which the added mass and its off-centre coupling
 %   rely on (getAddedMass measures strip lever arms from the CoM).
 %
 % CALIBRATION (opts.calibration)
 %   'both'    nut and wing densities scaled together to the measured mass: the
-%             parts' mass_g as given (= o.calibrated).
+%             parts' mass_g as given (= X.mass).
 %   'nutOnly' wing at its predicted (assumed-density) mass; the nut takes the rest,
 %             m_nut = measured - sum(wing predMass). Each part keeps its centroid,
 %             and its own inertia scales with its mass (same distribution).
@@ -145,7 +147,7 @@ function [bsp, meta] = realSeedToBsp(o, parts, opts)
     % 3. THE REST OF THE BASE SEED PARAMS
     % =====================================================================
     bsp.stripGeom = struct('strips', s, 'massParams', mpar, ...
-                           'source', sprintf('seedMassModel %s, calibration %s, %d strip(s)/plate', ...
+                           'source', sprintf('collatedMassAndShapeData %s, calibration %s, %d strip(s)/plate', ...
                                              o.name, opts.calibration, nS));
     % planform for the renderers: plates projected on (body z, body x) = (mesh x, mesh y)
     ws = warning('off', 'MATLAB:polyshape:repairedBySimplify');

@@ -3,13 +3,14 @@ function res = testRealSeedLoader()
 %   the builder's explicit-geometry input (bsp.stripGeom in setupSeedShape3D).
 %
 % CASES
-%   R1  Contract: every seed in seedMassModel.mat builds (buildSeedParams), passes
+%   R1  Contract: every seed in collatedMassAndShapeData.mat builds (buildSeedParams), passes
 %       validateSeedParams, the builder passes stripGeom through UNCHANGED, and the
 %       RHS is finite at random 3D states.
 %   R2  Geometry: sum(chord.*dz) = the plates' fitted area; sum(dz) = their length;
 %       cutting each plate into 3 sub-strips keeps the area and its centroid.
-%   R3  Mass, calibration 'both': M = measured mass, and the CoM and inertia are the
-%       file's own calibrated values (out.calibrated), moved to body axes by P.
+%   R3  Mass, calibration 'both': M = measured mass, the CoM at the origin (the data's
+%       frame B is CoM-centred), and the inertia = the file's headline tensor (X.mass),
+%       moved to body axes by P; its principal moments also match the CFD-frame tensor.
 %   R4  Mass, calibration 'nutOnly': M = measured, wing = its predicted mass, nut =
 %       the rest, inertia symmetric positive definite; and with predicted = calibrated
 %       part masses it reduces EXACTLY to 'both'.
@@ -18,6 +19,9 @@ function res = testRealSeedLoader()
 %       rectangle (12 strips, same nut): strips, mass properties and the RHS.
 %   R6  Resolution: 1 vs 4 sub-strips per plate on three seeds; the aerodynamic
 %       force at a fixed state is reported (WARN above 5%).
+%   R7  Orientation: every seed's tips sit toward body +y (above its middle), the
+%       convention the real-seed releases rely on (0 deg = curved side up, tips up;
+%       135 deg about the span = curved side down).
 % If the data file is absent (it lives outside the repo), the test is skipped with
 % a WARN, so the suite still runs on machines without it.
 %
@@ -28,21 +32,22 @@ function res = testRealSeedLoader()
     while ~isfile(fullfile(here,'seedPaths.m')) && ~strcmp(here,fileparts(here)); here = fileparts(here); end
     addpath(here);  Pth = seedPaths(here);
     res = struct('name', {}, 'pass', {}, 'detail', {});
-    if ~isfile(Pth.seedMassModel)
-        res = item('real-seed loader', true, ['WARN skipped: ' Pth.seedMassModel ' not found']);
+    if ~isfile(Pth.seedMassShape)
+        res = item('real-seed loader', true, ['WARN skipped: ' Pth.seedMassShape ' not found']);
         report(res);  return
     end
     P   = [0 1 0; 0 0 1; 1 0 0];
     cfg = struct('rhoFluid', 1.225, 'g', 9.81, 'enableAddedMass3D', true);
-    D   = load(Pth.seedMassModel, 'out', 'TP');
+    D   = load(Pth.seedMassShape, 'X');   X = D.X;
 
     % ============================== R1 / R2 / R3 =================================
-    seeds = loadRealSeeds(Pth.seedMassModel);
-    s3    = loadRealSeeds(Pth.seedMassModel, struct('subStrips', 3));
+    seeds = loadRealSeeds(Pth.seedMassShape);
+    s3    = loadRealSeeds(Pth.seedMassShape, struct('subStrips', 3));
     rng(31);  okC = true;  passThru = true;  finite = true;  eA = 0;  eL = 0;  eSub = 0;
-    eM = 0;  eCom = 0;  eI = 0;  msg = '';
+    eM = 0;  eCom = 0;  eI = 0;  eCfd = 0;  msg = '';
     for k = 1:numel(seeds)
-        o  = D.out([D.out.seedNum] == seeds(k).seedNum);
+        sNum = seeds(k).seedNum;
+        o  = realSeedRecord(X, sNum);
         try
             sp = buildSeedParams(seeds(k).bsp, cfg);   validateSeedParams(sp);
         catch err
@@ -62,25 +67,28 @@ function res = testRealSeedLoader()
         c1 = [st.xgc_body; st.ygc_body; st.zgc_body] * st.area.' / sum(st.area);
         c3 = [t3.xgc_body; t3.ygc_body; t3.zgc_body] * t3.area.' / sum(t3.area);
         eSub = max([eSub, abs(sum(t3.area)/sum(st.area) - 1), norm(c3 - c1)/0.001]);
-        C = o.calibrated;  mp = sp.massParams;
+        mp = sp.massParams;
+        IB = tensorOf(X.mass(X.mass.seedNum == sNum, :));
+        IC = tensorOf(X.cfd(X.cfd.seedNum == sNum, :));
         eM   = max(eM,   abs(mp.M_total / (o.measuredMass*1e-3) - 1));
-        eCom = max(eCom, norm(mp.com_t - P*C.com(:)*1e-3) / 1e-3);
-        eI   = max(eI,   norm(mp.I_G_t - P*C.I*P.'*1e-9) / norm(C.I*1e-9));
+        eCom = max(eCom, norm(mp.com_t) / 1e-3);
+        eI   = max(eI,   norm(mp.I_G_t - P*IB*P.'*1e-9) / norm(IB*1e-9));
+        eCfd = max(eCfd, norm(sort(eig(mp.I_G_t)) - sort(eig(IC*1e-9))) / norm(IC*1e-9));
     end
     res(end+1) = item(sprintf('R1 contract: %d seeds build and run', numel(seeds)), ...
                       okC && passThru && finite, sprintf('validate %d, stripGeom passed through %d, RHS finite %d %s', ...
                       okC, passThru, finite, msg));
     res(end+1) = item('R2 geometry: area, length, sub-strips', max([eA eL eSub]) < 1e-12, ...
                       sprintf('area rel %.1e, length rel %.1e, 1 vs 3 sub-strips (area, centroid/mm) %.1e', eA, eL, eSub));
-    res(end+1) = item('R3 mass (both) = file''s calibrated values', max([eM eCom eI]) < 1e-12, ...
-                      sprintf('M rel %.1e, CoM %.1e mm, I_G rel %.1e (body axes)', eM, eCom, eI));
+    res(end+1) = item('R3 mass (both) = file''s calibrated values', max([eM eCom eI eCfd]) < 1e-12, ...
+                      sprintf('M rel %.1e, CoM %.1e mm from origin, I_G rel %.1e (body axes), CFD principal moments %.1e', ...
+                      eM, eCom, eI, eCfd));
 
     % ============================== R4 ===========================================
-    sN = loadRealSeeds(Pth.seedMassModel, struct('calibration', 'nutOnly'));
+    sN = loadRealSeeds(Pth.seedMassShape, struct('calibration', 'nutOnly'));
     eM = 0;  eW = 0;  pd = true;  eRed = 0;
     for k = 1:numel(sN)
-        o  = D.out([D.out.seedNum] == sN(k).seedNum);
-        parts = D.TP(D.TP.seed == string(o.name), :);
+        [o, parts] = realSeedRecord(X, sN(k).seedNum);
         mp = sN(k).bsp.stripGeom.massParams;  me = sN(k).meta;
         eM = max(eM, abs(mp.M_total/(o.measuredMass*1e-3) - 1));
         eW = max(eW, abs(me.wingMass / (sum(parts.predMass_g(parts.body=="plate"))*1e-3) - 1));
@@ -128,8 +136,8 @@ function res = testRealSeedLoader()
     % ============================== R6 ===========================================
     pick = [5 24 29];  dF = zeros(size(pick));
     for k = 1:numel(pick)
-        a1 = buildSeedParams(loadRealSeeds(Pth.seedMassModel, struct('seeds', pick(k))).bsp, cfg);
-        a4 = buildSeedParams(loadRealSeeds(Pth.seedMassModel, struct('seeds', pick(k), 'subStrips', 4)).bsp, cfg);
+        a1 = buildSeedParams(loadRealSeeds(Pth.seedMassShape, struct('seeds', pick(k))).bsp, cfg);
+        a4 = buildSeedParams(loadRealSeeds(Pth.seedMassShape, struct('seeds', pick(k), 'subStrips', 4)).bsp, cfg);
         x  = [zeros(3,1); axisAngleToQuat([0;0;1], deg2rad(30)); 0.3; -1.2; 0.1; 2; 5; 30];
         [~, i1] = seed6DOFODE3D(0, x, a1);   [~, i4] = seed6DOFODE3D(0, x, a4);
         dF(k) = norm(i4.F_aero_body - i1.F_aero_body) / norm(i1.F_aero_body);
@@ -137,6 +145,17 @@ function res = testRealSeedLoader()
     w = '';  if max(dF) > 0.05; w = 'WARN '; end
     res(end+1) = item('R6 resolution: 1 vs 4 sub-strips', true, sprintf( ...
         '%saero force change at a tumbling state: seeds %s -> %s', w, mat2str(pick), mat2str(100*dF, 2) + "%"));
+
+    % ============================== R7 ===========================================
+    rise = zeros(1, numel(seeds));
+    for k = 1:numel(seeds)
+        st = seeds(k).bsp.stripGeom.strips;   [~, o] = sort(st.zgc_body);
+        y = st.ygc_body(o);   n = numel(y);
+        rise(k) = mean(y([1 2 n-1 n])) - mean(y(round(n/2) + (-1:1)));
+    end
+    res(end+1) = item('R7 tips toward body +y (curved side up at 0 deg)', all(rise > 0), sprintf( ...
+        '%d of %d seeds; tip rise above the middle %.2f-%.2f mm', nnz(rise > 0), numel(rise), ...
+        1e3*min(rise), 1e3*max(rise)));
 
     report(res);
 end
@@ -166,6 +185,10 @@ function [o, parts] = flatPlateSeed(Smm, cmm, tmm, rhoA, nP, mNut)
     o = struct('name', 'flatSynthetic', 'seedNum', 0, 'confidence', "synthetic", ...
                'measuredMass', sum(parts.mass_g), 'calibration', 1);
     o.plates.plates = pl;
+end
+function I = tensorOf(r)
+% 3x3 inertia (g mm^2) from a table row with I**_gmm2 columns
+    I = [r.Ixx_gmm2 r.Ixy_gmm2 r.Ixz_gmm2; r.Ixy_gmm2 r.Iyy_gmm2 r.Iyz_gmm2; r.Ixz_gmm2 r.Iyz_gmm2 r.Izz_gmm2];
 end
 function report(res)
     for k = 1:numel(res)

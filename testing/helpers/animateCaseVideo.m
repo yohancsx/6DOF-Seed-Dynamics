@@ -31,6 +31,7 @@ function ok = animateCaseVideo(t, x, sp, name, outDir, aopt)
 %     .blind         no mode colours/labels (for by-eye labelling)  (default false)
 %     .topPanel      'auto' | 'body' | 'groundTrack'               (default 'auto')
 %     .modeLabel     whole-run six-part label shown in the title   (default '')
+%     .refPath       Mx3 measured path, world [X Y Z], drawn as grey dots (default [])
 %
 % OUTPUT
 %   ok : true if the video was written, false if it failed (reason printed).
@@ -45,6 +46,7 @@ function ok = animateCaseVideo(t, x, sp, name, outDir, aopt)
     if ~isfield(aopt,'blind');         aopt.blind         = false; end
     if ~isfield(aopt,'topPanel');      aopt.topPanel      = 'auto'; end
     if ~isfield(aopt,'modeLabel');     aopt.modeLabel     = '';    end
+    if ~isfield(aopt,'refPath');       aopt.refPath       = [];    end
 
     ok = false;
     if isempty(t) || isempty(x) || any(~isfinite(x(:)))
@@ -73,6 +75,7 @@ function ok = animateCaseVideo(t, x, sp, name, outDir, aopt)
             'blind',         aopt.blind, ...
             'topPanel',      aopt.topPanel, ...
             'modeLabel',     char(aopt.modeLabel), ...
+            'refPath',       aopt.refPath, ...
             'title',         char(name), ...
             'seedParams',    sp));
         if aopt.savePng

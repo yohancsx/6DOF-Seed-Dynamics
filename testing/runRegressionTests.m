@@ -13,7 +13,10 @@ function [T, summary] = runRegressionTests(opts)
 %   testActivePathClean         no active code calls archived code
 %   testRealSeedLoader          measured-seed import + the builder's stripGeom input
 %                               (skipped with a WARN if the data file is absent)
-%   testTrackedSeedLoader       tracked-drop import + the shared path metrics
+%   testSeedKinematicsLoader    measured-drop import + the shared path metrics
+%   testRateMetrics             high-speed camera emulation (pitch/yaw/spiral/tumble) and
+%                               the drop-metric port, on motions with known answers
+%   testKinematicMode           the measured-quantity classifier on known inputs
 %                               (skipped with a WARN if the data file is absent)
 %
 % NOT included: testRefactorInvariance, which pins the model bit for bit against a
@@ -35,7 +38,7 @@ function [T, summary] = runRegressionTests(opts)
 
     tests = {'testMinimalImpEquivalence', 'testAddedMassCoupling', 'testShape3DFlatEquivalence', ...
              'testCurvedMassProperties', 'testNewPhysicsTerms', 'testPaperMetrics', ...
-             'testActivePathClean', 'testRealSeedLoader', 'testTrackedSeedLoader'};
+             'testActivePathClean', 'testRealSeedLoader', 'testSeedKinematicsLoader', 'testRateMetrics', 'testKinematicMode'};
     if nargin >= 1 && isfield(opts, 'tests'); tests = cellstr(opts.tests); end
 
     rows = cell(0, 5);

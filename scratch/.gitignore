@@ -1,0 +1,7 @@
+# Scratch work: keep scripts, ignore generated outputs.
+*.png
+*.fig
+*.mat
+*.mp4
+*.csv
+*.log

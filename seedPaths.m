@@ -33,11 +33,12 @@ function P = seedPaths(root)
 % INPUT
 %   root : (optional) the repo root. Default: the folder holding this file.
 % OUTPUT
-%   P    : struct with .root, .results, .misc, .seedData (the measured-seed shape
-%          file, outside the repo; may not exist on every machine), and
-%          .seedMassModel (the CT-fitted plates + mass/inertia per seed, read by
-%          loadRealSeeds; also outside the repo), and .seedTracks (the measured
-%          drop trajectories, read by loadTrackedSeeds).
+%   P    : struct with .root, .results, .misc, and the real-seed data (outside the
+%          repo; may not exist on every machine):
+%            .seedMassShape  collatedMassAndShapeData.mat -- CT-fitted plates and
+%                            mass/CoM/inertia per seed (loadRealSeeds)
+%            .seedKinematics seedKinematics.mat -- the stereo-tracked pitch and yaw
+%                            drops with high-speed rates (loadSeedKinematics)
 
     if nargin < 1 || isempty(root)
         root = fileparts(mfilename('fullpath'));
@@ -57,7 +58,6 @@ function P = seedPaths(root)
     P.root     = root;
     P.results  = fullfile(root, 'model_test_results');
     P.misc     = fullfile(parent, 'Misc Outputs');
-    P.seedData = fullfile(parent, 'Real Seed Validation Data', 'seedResults.mat');
-    P.seedMassModel = fullfile(parent, 'Real Seed Validation Data', 'seedMassModel.mat');
-    P.seedTracks    = fullfile(parent, 'Real Seed Validation Data', 'seedTrackedDataStruct.mat');
+    P.seedMassShape  = fullfile(parent, 'Real Seed Validation Data', 'collatedMassAndShapeData.mat');
+    P.seedKinematics = fullfile(parent, 'Real Seed Validation Data', 'seedKinematics.mat');
 end

@@ -262,7 +262,9 @@ pass/fail per check and can also be run on its own.
 | `shape3d/testCurvedMassProperties.m` | Curved-seed mass/inertia: analytic check, reduction to the planar builder, bowl sanity, toggles. |
 | `shape3d/testNewPhysicsTerms.m` | The phase-4/5 terms: added-mass rate (A-checks, incl. equivalence to Kirchhoff's body-frame form), Munk moment (M-checks, incl. the 2D limit vs APW eq. 6.3), edge drag, and LEV (constants, both Rossby gates, application points, RHS wiring, `cfg.lev` overrides). |
 | `shape3d/testRealSeedLoader.m` | The measured-seed import (`helpers/loadRealSeeds`, `realSeedToBsp`) and the builder's explicit-geometry input `bsp.stripGeom`. Checks: all 29 seeds build and run; plate area and length are kept; mass, CoM and inertia equal the file's calibrated values (`'both'`); the `'nutOnly'` calibration; the flat limit equals the polyshape builder to round-off; sub-strip resolution. If `seedMassModel.mat` is absent, it is skipped with a warning. |
-| `shape3d/testTrackedSeedLoader.m` | The tracked-drop import (`helpers/loadTrackedSeeds`: 60 fps time base, release trim, partial tracks) and the shared path metrics (`helpers/computePathMetrics`). Synthetic noisy helix, glide and straight drops are measured correctly at the real tracking noise (~4.5 cm); pure noise is never called a helix; 60 fps sampling of a simulated drop equals its dense output. Skipped with a warning if the data file is absent. |
+| `shape3d/testSeedKinematicsLoader.m` | The measured-drop import (`helpers/loadSeedKinematics`: 29 seeds × pitch and yaw drops, 59.94 fps camera grid, accepted points kept exactly, `short` drops partial) and the shared path metrics (`helpers/computePathMetrics`). The file's own descent, drift, horizontal-speed and glide values are reproduced **exactly** from the raw points with its window definitions; the high-speed rates come through unchanged; synthetic noisy helix, glide and straight drops are measured correctly; camera-rate sampling of a simulated drop equals its dense output. Skipped with a warning if the data file is absent. |
+| `shape3d/testRateMetrics.m` | `helpers/computeRateMetrics` (the high-speed camera emulated on a simulated attitude) and `helpers/computeDropMetrics` (the drops' trajectory definitions), on rigid motions with known answers: pure tumble (pitch rate), flat spin (yaw rate and the from-below sign), tumble with a turning plane (spiral rate), a mixed yaw drop (tumble fraction), and a known glide. |
+| `shape3d/testKinematicMode.m` | `helpers/classifyKinematicMode` (the label built from what the drop experiments measure) on a table of known inputs, and end to end through the camera emulation. |
 | `shape3d/testPaperMetrics.m` | The paper metrics and both classifiers on **synthetic** motion with known answers (17 cases), including the tilted-revolution trap. |
 | `shape3d/testActivePathClean.m` | No active code calls archived code. The archived names are read from the archive folders, so archiving a file extends the check automatically. |
 | `shape3d/testRefactorInvariance.m` | **For refactors only**, not in the runner: `'capture'` pins built seeds, RHS samples and 12 trajectories bit for bit; `'compare'` checks the code against them. An intended physics change fails it by design. |
@@ -533,12 +535,46 @@ never tuning.
   any CoM offset (one-sided form), and E6 pins our default to hers plus the torque-side term.*
 - [ ] Standalone intermediates-recovery helper (rebuild per-strip quantities over a saved
   trajectory; `ode45` discards the RHS's second output).
-- [ ] **Real seeds (`seedMassModel.mat`, 29 CT-fitted seeds).** The loader and the
-  builder input are done (2026-11-10): strips come from the 12 fitted plates, and mass, CoM
-  and inertia from the fitted whole-seed model. Calibration is `'both'` or `'nutOnly'`.
-  2026-11-11: the comparison with the tracked drops is built and is suite stage G
-  (`runRealSeedSet3D`, `loadTrackedSeeds`, `computePathMetrics`, `testTrackedSeedLoader`).
-  The brief is `testing/shape3d/REAL_SEEDS_HANDOFF.md`.
+- [ ] **Real seeds (29 CT-fitted seeds, 58 measured drops).** The data is
+  `collatedMassAndShapeData.mat` (plates and mass, in a CoM-centred frame) and
+  `seedKinematics.mat` (stereo trajectories of a pitch drop and a yaw drop per seed, with
+  high-speed pitch, yaw and spiral rates). These replace the earlier files (2026-11-12).
+  - Done:
+    - the loaders: `loadRealSeeds` / `realSeedRecord` / `realSeedToBsp` and
+      `loadSeedKinematics`, with their tests;
+    - suite stage G (`runRealSeedSet3D`) compares 0° with the yaw drop and 135° with the
+      pitch drop.
+  - Done 2026-11-12 (steps 3–4):
+    - The model is measured exactly as the drops were. `helpers/computeDropMetrics` is the
+      drops' own window definitions; it reproduces their stored numbers with zero error.
+      It runs on the simulated CoM sampled at the drop's camera frames, with the drop's
+      noise added.
+    - `helpers/computeRateMetrics` emulates the 1000 fps camera looking up: pitch, yaw
+      (+ = counter-clockwise from below), spiral and tumble fraction, with the same frame
+      rules.
+    - The pitch drop starts with `cfg.realReleaseOmega = [0 2]` rad/s about the span.
+    - `testRateMetrics` covers both functions.
+  - First full comparison (all 58 drops):
+    - **yaw drops:** the spin sense is right for 27 of 28 seeds, but |yaw| is about 2.1×
+      the measured value and end descent about 0.75×;
+    - **pitch drops:** the pitch rate is about 0.24× the measured value, end descent about
+      1.17×.
+  - Done 2026-11-12 (steps 5–6):
+    - `helpers/classifyKinematicMode` labels real and simulated drops by ONE rule from the
+      measured quantities. Its parts are flip (tumble share), spin or spiral (yaw / spiral
+      rate), orbit (CoM helix in spans) and path (glide). The names are six-part names
+      where they overlap, plus `mixed`.
+    - The path-shape metrics now see the drop's noise too.
+    - Stage G gains new figures: rates with P25–P75, descent, a real vs simulated label
+      grid, and a release check. `cfg.realVideoSeeds` (full profile: 10, 9, 5, 24) animates
+      both releases with the measured drop overlaid (`animateModeTrajectory` `refPath`).
+    - `testKinematicMode`.
+  - Kinematic-label agreement:
+    - yaw drops 45% (real: mostly autorotation; sim: autorotation, or mixed);
+    - pitch drops 3% (real: mostly spiralTumble; sim: mostly mixed or spiralGlide). The
+      simulated pitch drops spin instead of tumbling.
+  - Next (step 7): docs and a baseline stage G run on a clean tree.
+  - The brief is `testing/shape3d/REAL_SEEDS_HANDOFF.md`.
 - [ ] Validate twist and curvature against real seeds; optionally accept a general YZ polyline
   profile instead of the parametric twist/curvature functions.
 - [ ] Tapered / arbitrary planform support beyond the rectangular seed.
